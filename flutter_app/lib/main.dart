@@ -3,7 +3,7 @@ import 'package:flutter/material.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
 
-const String backendUrl = 'https://YOUR-BACKEND-DOMAIN';
+const String backendUrl = 'https://layan-chat.onrender.com';
 
 void main() => runApp(const LayanApp());
 
