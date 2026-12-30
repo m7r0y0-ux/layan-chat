@@ -28,6 +28,10 @@ jobs:
         working-directory: flutter_app
         run: flutter create --platforms=android .
 
+      - name: Ensure Android internet permission
+        working-directory: flutter_app
+        run: sed -i '/<application/i\    <uses-permission android:name="android.permission.INTERNET" />' android/app/src/main/AndroidManifest.xml
+
       - name: Get dependencies
         working-directory: flutter_app
         run: flutter pub get
