@@ -247,6 +247,8 @@ class _ChatScreenState extends State<ChatScreen> {
       final history = messages.map((m) => {
         'role': m.role,
         'content': m.content,
+        if (m.agent != null) 'agent': m.agent,
+        if (m.name != null) 'name': m.name,
       }).toList();
 
       final response = await http.post(

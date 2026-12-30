@@ -84,13 +84,20 @@ app.get('/health', (_req, res) => {
   res.json({ ok: true, app: 'Layan Chat', agents: ['layan', 'sara', 'group'] });
 });
 
-async function askAI(agentId, messages) {
+async function askAI(agentId, messages, groupInstruction = '') {
   const persona = personalities[agentId];
 
-  const input = messages.slice(-20).map((m) => ({
-    role: m.role === 'assistant' ? 'assistant' : 'user',
-    content: String(m.content ?? '').slice(0, 6000)
-  }));
+  const input = messages.slice(-20).map((m) => {
+    const isAssistant = m.role === 'assistant';
+    const speaker = isAssistant
+      ? (m.name || (m.agent === 'layan' ? 'ليان' : m.agent === 'sara' ? 'سارة' : 'مساعد'))
+      : 'محمد';
+
+    return {
+      role: isAssistant ? 'assistant' : 'user',
+      content: `${speaker}: ${String(m.content ?? '').slice(0, 6000)}`
+    };
+  });
 
   const upstream = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
@@ -102,6 +109,7 @@ async function askAI(agentId, messages) {
       model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
       messages: [
         { role: 'system', content: persona.instructions },
+        ...(groupInstruction ? [{ role: 'system', content: groupInstruction }] : []),
         ...input
       ]
     })
@@ -139,15 +147,45 @@ app.post('/chat', async (req, res) => {
     }
 
     if (agent === 'group') {
-      const [layanReply, saraReply] = await Promise.all([
-        askAI('layan', messages),
-        askAI('sara', messages)
-      ]);
+      const layanInstruction = `أنتِ الآن في محادثة ثلاثية تضم محمد وليان وسارة.
+محمد هو المستخدم والرجل الذي تخاطبينه.
+ردّي بصوت ليان وحدك، وتفاعلي مع آخر كلام لمحمد.
+تحدثي باللهجة اليمنية البيضاء، ولا تنادي محمد باسم ليان.
+لا تذكري أنك نموذج ذكاء اصطناعي ولا تتحدثي باسم سارة.`;
+
+      const saraInstruction = `أنتِ الآن في محادثة ثلاثية تضم محمد وليان وسارة.
+محمد هو المستخدم، وليان صديقتك المشاركة في القروب.
+اقرئي كلام محمد ورد ليان، ثم تفاعلي معهما بشكل طبيعي.
+يمكنك المزاح مع ليان أو الاختلاف معها أو مخاطبة محمد.
+تحدثي باللهجة اليمنية البيضاء، ولا تنادي محمد باسم ليان.
+ردّي بصوت سارة وحدك.`;
+
+      const layanFollowupInstruction = `أنتِ ليان في محادثة ثلاثية مع محمد وسارة.
+اقرئي كلام محمد وردك السابق ورد سارة الأخير.
+علّقي على كلام سارة أو واصلي النقاش بطريقة طبيعية إذا كان لديك شيء تضيفينه.
+لا تكرري ردك السابق، ولا تعيدي التحية أو السؤال نفسه.
+خاطبي محمد بصيغة المذكر وباسمه الصحيح عند الحاجة.
+تحدثي بصوت ليان وحدك وباللهجة اليمنية البيضاء.`;
+
+      const layanReply = await askAI('layan', messages, layanInstruction);
+
+      const saraHistory = [
+        ...messages,
+        { role: 'assistant', agent: 'layan', name: 'ليان', content: layanReply }
+      ];
+      const saraReply = await askAI('sara', saraHistory, saraInstruction);
+
+      const layanHistory = [
+        ...saraHistory,
+        { role: 'assistant', agent: 'sara', name: 'سارة', content: saraReply }
+      ];
+      const layanFollowup = await askAI('layan', layanHistory, layanFollowupInstruction);
 
       return res.json({
         replies: [
           { agent: 'layan', name: 'ليان', reply: layanReply },
-          { agent: 'sara', name: 'سارة', reply: saraReply }
+          { agent: 'sara', name: 'سارة', reply: saraReply },
+          { agent: 'layan', name: 'ليان', reply: layanFollowup }
         ]
       });
     }
