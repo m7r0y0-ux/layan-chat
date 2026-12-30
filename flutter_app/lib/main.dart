@@ -288,10 +288,10 @@ class _ChatScreenState extends State<ChatScreen> {
           name: widget.agent.name,
         ));
       }
-    } catch (_) {
+    } catch (e) {
       messages.add(ChatMessage(
         'assistant',
-        'ما قدرت أتصل بالخادم. تأكد من رابط الخادم والإنترنت.',
+        'خطأ الاتصال: $e',
         name: widget.agent.name,
       ));
     } finally {
