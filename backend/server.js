@@ -38,30 +38,29 @@ async function askAI(agentId, messages) {
     content: String(m.content ?? '').slice(0, 6000)
   }));
 
-  const upstream = await fetch('https://api.openai.com/v1/responses', {
+  const upstream = await fetch('https://api.groq.com/openai/v1/chat/completions', {
     method: 'POST',
     headers: {
-      Authorization: `Bearer ${process.env.OPENAI_API_KEY}`,
+      Authorization: `Bearer ${process.env.GROQ_API_KEY}`,
       'Content-Type': 'application/json'
     },
     body: JSON.stringify({
-      model: process.env.OPENAI_MODEL || 'gpt-6.3-astra',
-      instructions: persona.instructions,
-      input
+      model: process.env.GROQ_MODEL || 'openai/gpt-oss-20b',
+      messages: [
+        { role: 'system', content: persona.instructions },
+        ...input
+      ]
     })
   });
 
   const data = await upstream.json();
 
   if (!upstream.ok) {
-    throw new Error(data?.error?.message || 'OpenAI request failed');
+    throw new Error(data?.error?.message || 'Groq request failed');
   }
 
-  return data.output_text || (data.output || [])
-    .flatMap(item => item.content || [])
-    .filter(part => part.type === 'output_text')
-    .map(part => part.text)
-    .join('\n') || 'ما قدرت أطلع رد هذه المرة، جرب ترسل رسالتك من جديد.';
+  return data.choices?.[0]?.message?.content ||
+    'ما قدرت أطلع رد هذه المرة، جرب ترسل رسالتك من جديد.';
 }
 
 app.post('/chat', async (req, res) => {
@@ -79,7 +78,7 @@ app.post('/chat', async (req, res) => {
       return res.status(400).json({ error: 'Unknown agent' });
     }
 
-    if (!process.env.OPENAI_API_KEY) {
+    if (!process.env.GROQ_API_KEY) {
       return res.status(503).json({
         error: 'Server API key is not configured.'
       });
